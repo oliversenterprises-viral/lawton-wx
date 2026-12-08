@@ -33,6 +33,10 @@
         <button id="modeRadar" class="segbtn active" role="tab" aria-selected="true">Live radar</button>
         <button id="modeHrrr" class="segbtn" role="tab" aria-selected="false">HRRR forecast</button>
       </div>
+      <div class="seg" role="group" aria-label="Map zoom">
+        <button id="viewHome" class="segbtn active" aria-pressed="true">Home</button>
+        <button id="viewArea" class="segbtn" aria-pressed="false">Area</button>
+      </div>
       <div class="frame-time"><span id="frameKind">Radar</span> <strong id="frameTime">—</strong></div>
     </div>
     <div id="map" class="map" tabindex="0" aria-label="Map. Left and right arrows step frames, Space or Enter plays or pauses."></div>
@@ -91,7 +95,7 @@
 </main>
 
 <footer class="foot">
-  <p>Sources: NOAA HRRR reflectivity via Iowa Environmental Mesonet · NWS api.weather.gov · NOAA SPC · HRRR point data via Open-Meteo · Basemap © Esri, © OpenStreetMap contributors. The home marker is approximate (rounded to about 1 km).</p>
+  <p>Sources: NOAA HRRR reflectivity via Iowa Environmental Mesonet · NWS api.weather.gov · NOAA SPC · HRRR point data via Open-Meteo · Basemap © Esri, © OpenStreetMap contributors.</p>
   <p>This page rebuilds itself every 30 minutes; alerts, conditions and radar also refresh live in your browser. Not an official warning source — follow NWS Norman and local emergency officials.</p>
 </footer>
 

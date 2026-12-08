@@ -76,7 +76,7 @@ figcaption{font-size:.8em;color:var(--mut);margin-bottom:.3em}
 .links a small{display:block;color:var(--mut);font-weight:400}
 .links a:hover{border-color:var(--acc)}
 .foot{padding:0 clamp(12px,2vw,40px) 2em;color:var(--mut);font-size:.78em}
-.home-dot{width:16px;height:16px;border-radius:50%;background:#ffd24d;border:3px solid #111;box-shadow:0 0 0 3px #ffd24d88}
+.home-dot{width:14px;height:14px;border-radius:50%;background:#ffd24d;border:2px solid #111;box-shadow:0 0 0 2px #ffd24d99,0 0 10px #ffd24d66}
 .leaflet-container{background:#0a0f1a;font:inherit}
 .leaflet-control-attribution{background:#0b1220cc!important;color:#93a3c4!important;font-size:10px}
 .leaflet-control-attribution a{color:#cfe0ff!important}

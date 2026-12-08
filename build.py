@@ -6,8 +6,9 @@ Iowa Environmental Mesonet WMS), NWS alerts / forecast / latest observation,
 SPC outlooks and an HRRR point forecast (Open-Meteo), then writes everything
 into ./_site for GitHub Pages. Standard library only.
 
-Location privacy: the map point is rounded to 2 decimals (about 1 km).
-Set HOME_LAT / HOME_LON (Actions variables) to move it; they are rounded too.
+Location: the home point comes from the HOME_LAT / HOME_LON Actions variables
+(exact, not rounded), so it is not stored in a committed file. Without them the
+build falls back to a 2-decimal Lawton point.
 """
 from __future__ import annotations
 
@@ -34,7 +35,7 @@ def _coord(name: str, default: float) -> float:
         v = float(os.environ.get(name) or default)
     except ValueError:
         v = default
-    return round(v, 2)
+    return v  # exact; values come from the HOME_LAT / HOME_LON Actions variables
 
 
 LAT = _coord("HOME_LAT", 34.60)
@@ -44,8 +45,8 @@ UA = os.environ.get(
     "LawtonWxDashboard/2.0 (personal weather page; https://github.com/oliversenterprises-viral/lawton-wx)",
 )
 # Map window around Lawton (lon/lat), covers the default map view.
-BBOX = (-102.6, 32.0, -94.2, 37.2)
-IMG_W, IMG_H = 900, 680
+BBOX = (-100.0, 33.4, -96.96, 35.8)
+IMG_W, IMG_H = 2048, 1616
 FRAME_MINUTES = list(range(0, 18 * 60 + 1, 15))  # 0..18 h every 15 min (73 frames)
 WMS = "https://mesonet.agron.iastate.edu/cgi-bin/wms/hrrr/refd.cgi"
 IEM_META = "https://mesonet.agron.iastate.edu/data/gis/images/4326/hrrr/refd_{m:04d}.json"

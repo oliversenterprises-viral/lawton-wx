@@ -5,6 +5,10 @@
   var WU = "https://weather.us/model-charts/rapid-us/b2931f95a674d8f013cc94ce5ffd1926/";
   var IEM_TILE = "https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/";
   var D = null, LAT = 34.60, LON = -98.40;
+  var AREA_CENTER = [34.60, -98.40], AREA_ZOOM = 8;   // rounded Lawton-area view
+  var HOME_ZOOM = 11, MAX_ZOOM = 13;
+  var view = location.hash.indexOf("area") >= 0 ? "area" : "home";
+  var homeMarker = null;
   var $ = function (id) { return document.getElementById(id); };
 
   function fmtCT(d, opt) {
@@ -24,20 +28,29 @@
   function val(q) { return q && q.value != null ? q.value : null; }
 
   /* ---------------- Map & player ---------------- */
-  var map, mode = (location.hash === "#hrrr" ? "hrrr" : "radar"), idx = 0, timer = null, speeds = [1, 2, 0.5], sp = 0;
+  var map, mode = (location.hash.indexOf("hrrr") >= 0 ? "hrrr" : "radar"), idx = 0, timer = null, speeds = [1, 2, 0.5], sp = 0;
   var radarLayers = [], radarTimes = [], hrrrLayers = [], hrrrTimes = [], alertLayer = null;
   var RADAR_STEPS = [50, 45, 40, 35, 30, 25, 20, 15, 10, 5, 0];
 
   function initMap() {
-    map = L.map("map", { zoomControl: true, attributionControl: true, keyboard: false, scrollWheelZoom: true }).setView([LAT, LON], 8);
+    map = L.map("map", { zoomControl: true, attributionControl: true, keyboard: false, scrollWheelZoom: true, maxZoom: MAX_ZOOM }).setView([LAT, LON], HOME_ZOOM);
     L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", {
-      maxZoom: 12, attribution: "Basemap © Esri, HERE, Garmin, © OpenStreetMap contributors"
+      maxZoom: MAX_ZOOM, attribution: "Basemap © Esri, HERE, Garmin, © OpenStreetMap contributors"
     }).addTo(map);
     map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
     map.createPane("labels"); map.getPane("labels").style.zIndex = 650; map.getPane("labels").style.pointerEvents = "none";
-    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}", { maxZoom: 12, pane: "labels" }).addTo(map);
+    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}", { maxZoom: MAX_ZOOM, pane: "labels" }).addTo(map);
     var icon = L.divIcon({ className: "", html: '<div class="home-dot"></div>', iconSize: [16, 16], iconAnchor: [8, 8] });
-    L.marker([LAT, LON], { icon: icon, keyboard: false, zIndexOffset: 1000 }).addTo(map).bindTooltip("Home (approx.)", { permanent: true, direction: "bottom", offset: [0, 10], className: "home" });
+    homeMarker = L.marker([LAT, LON], { icon: icon, keyboard: false, zIndexOffset: 1000 }).addTo(map).bindTooltip("Home", { permanent: true, direction: "bottom", offset: [0, 10], className: "home" });
+  }
+
+  function applyView(v) {
+    view = v;
+    if (homeMarker) homeMarker.setLatLng([LAT, LON]);
+    if (v === "area") map.setView(AREA_CENTER, AREA_ZOOM);
+    else map.setView([LAT, LON], HOME_ZOOM);
+    $("viewHome").classList.toggle("active", v === "home"); $("viewHome").setAttribute("aria-pressed", v === "home");
+    $("viewArea").classList.toggle("active", v === "area"); $("viewArea").setAttribute("aria-pressed", v === "area");
   }
 
   function buildRadar() {
@@ -48,7 +61,7 @@
     }).catch(function () { var d = new Date(); d.setUTCMinutes(Math.floor(d.getUTCMinutes() / 5) * 5, 0, 0); return d; }).then(function (base) {
       RADAR_STEPS.forEach(function (mins) {
         var name = mins === 0 ? "nexrad-n0q-900913" : "nexrad-n0q-900913-m" + (mins < 10 ? "0" : "") + mins + "m";
-        var l = L.tileLayer(IEM_TILE + name + "/{z}/{x}/{y}.png?_=" + base.getTime(), { opacity: 0, maxZoom: 12, attribution: "NEXRAD via IEM" });
+        var l = L.tileLayer(IEM_TILE + name + "/{z}/{x}/{y}.png?_=" + base.getTime(), { opacity: 0, maxZoom: MAX_ZOOM, maxNativeZoom: 12, attribution: "NEXRAD via IEM" });
         l.addTo(map); radarLayers.push(l); radarTimes.push(new Date(base.getTime() - mins * 60000));
       });
     });
@@ -111,6 +124,8 @@
     $("slider").oninput = function () { stop(); show(parseInt(this.value, 10)); };
     $("modeRadar").onclick = function () { setMode("radar"); };
     $("modeHrrr").onclick = function () { setMode("hrrr"); };
+    $("viewHome").onclick = function () { applyView("home"); };
+    $("viewArea").onclick = function () { applyView("area"); };
     document.addEventListener("keydown", function (e) {
       var t = e.target || document.body, tag = t.tagName || "", k = e.key || "";
       var isPlay = t.id === "play", free = t === document.body || t.id === "map" || isPlay || tag === "HTML";
@@ -273,7 +288,8 @@
   function start() {
     initMap(); wireControls(); renderLinks();
     getJSON("data/dashboard.json?_=" + Date.now()).then(function (d) {
-      D = d; if (d.lat) { LAT = d.lat; LON = d.lon; map.setView([LAT, LON], 8); }
+      D = d; if (d.lat) { LAT = d.lat; LON = d.lon; }
+      applyView(view);
       $("built").textContent = d.built_ct || "—";
       var n = d.nws || {};
       renderAlerts(n.alerts || [], false); renderObs(n.observation); renderForecast(n.forecast); renderSPC(d.spc); renderPoint(d.point);
@@ -284,7 +300,7 @@
     setInterval(refreshLive, 5 * 60 * 1000);
     setInterval(function () { var keep = mode; buildRadar().then(function () { if (keep === "radar" && mode === "radar" && !timer) show(radarLayers.length - 1); }); }, 5 * 60 * 1000);
     setInterval(function () { getJSON("data/dashboard.json?_=" + Date.now()).then(function (d) { if (D && d.built_utc !== D.built_utc) location.reload(); }).catch(function () {}); }, 10 * 60 * 1000);
-    setTimeout(function () { $("play").focus(); }, 300);
+    setTimeout(function () { $("play").focus({ preventScroll: true }); }, 300);
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
 })();
