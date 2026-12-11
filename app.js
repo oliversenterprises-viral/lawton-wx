@@ -177,7 +177,7 @@
   }
 
   /* ---------------- Current conditions ---------------- */
-  /* Feels-like: NWS wind chill (<=50F, wind >3 mph) or NWS heat index (>=80F); otherwise the Australian BoM apparent temperature. All inputs from the observation shown in the card. */
+  /* Feels-like, standard U.S. NWS/NOAA: NWS wind chill (at or below 50F, wind above 3 mph), NWS heat index (80F and up, humidity 40% or more); otherwise the air temperature. Inputs from the observation shown in the card. */
   function rhFromDew(tC, dC) {
     if (tC == null || dC == null) return null;
     var es = function (x) { return Math.exp(17.625 * x / (243.04 + x)); };
@@ -187,18 +187,15 @@
     if (tF == null || !isFinite(tF)) return null;
     var w = wMph != null && isFinite(wMph) ? Math.max(0, wMph) : null, h = rh != null && isFinite(rh) ? Math.max(0, Math.min(100, rh)) : null;
     if (tF <= 50 && w != null && w > 3) { var q = Math.pow(w, 0.16); return 35.74 + 0.6215 * tF - 35.75 * q + 0.4275 * tF * q; }
-    if (tF >= 80 && h != null) {
+    if (tF >= 80 && h != null && h >= 40) {
       var hi = 0.5 * (tF + 61 + (tF - 68) * 1.2 + h * 0.094);
       if ((hi + tF) / 2 >= 80) {
         hi = -42.379 + 2.04901523 * tF + 10.14333127 * h - 0.22475541 * tF * h - 0.00683783 * tF * tF - 0.05481717 * h * h + 0.00122874 * tF * tF * h + 0.00085282 * tF * h * h - 0.00000199 * tF * tF * h * h;
-        if (h < 13 && tF >= 80 && tF <= 112) hi -= ((13 - h) / 4) * Math.sqrt((17 - Math.abs(tF - 95)) / 17);
-        else if (h > 85 && tF >= 80 && tF <= 87) hi += ((h - 85) / 10) * ((87 - tF) / 5);
+        if (h > 85 && tF >= 80 && tF <= 87) hi += ((h - 85) / 10) * ((87 - tF) / 5);
       }
       return hi;
     }
-    if (h == null) return null;
-    var tC = (tF - 32) * 5 / 9, e = h / 100 * 6.105 * Math.exp(17.27 * tC / (237.7 + tC)), ms = (w == null ? 0 : w) * 0.44704;
-    return (tC + 0.33 * e - 0.70 * ms - 4.00) * 9 / 5 + 32;
+    return tF;
   }
   function renderObs(o) {
     if (!o) return;
