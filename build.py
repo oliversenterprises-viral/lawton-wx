@@ -133,6 +133,104 @@ def build_frames() -> dict:
     return {"init_utc": init_dt.isoformat(), "init_ct": ct_str(init_dt), "bbox": BBOX, "frames": frames}
 
 
+# ---------------- Observation helpers (KLAW sky / gust fallbacks) ----------------
+SKY_RANK = {"SKC": 0, "CLR": 0, "NSC": 0, "FEW": 1, "SCT": 2, "BKN": 3, "OVC": 4, "VV": 4}
+SKY_TEXT = {0: "Clear", 1: "Mostly Clear", 2: "Partly Cloudy", 3: "Mostly Cloudy", 4: "Overcast"}
+WX_PHEN = {"DZ": "Drizzle", "RA": "Rain", "SN": "Snow", "SG": "Snow Grains", "IC": "Ice Crystals", "PL": "Ice Pellets",
+           "GR": "Hail", "GS": "Small Hail", "UP": "Precipitation", "BR": "Mist", "FG": "Fog", "FU": "Smoke", "VA": "Volcanic Ash",
+           "DU": "Dust", "SA": "Sand", "HZ": "Haze", "PY": "Spray", "SQ": "Squalls", "FC": "Funnel Cloud", "SS": "Sandstorm", "DS": "Duststorm"}
+WX_RE = re.compile(r"^(\+|-|VC)?(MI|PR|BC|DR|BL|SH|TS|FZ)?((?:DZ|RA|SN|SG|IC|PL|GR|GS|UP|BR|FG|FU|VA|DU|SA|HZ|PY|SQ|FC|SS|DS)*)$")
+
+
+def parse_metar(raw):
+    """Pull a gust (km/h) and a readable sky/weather phrase out of a raw METAR/SPECI string."""
+    out = {"gust_kmh": None, "text": None}
+    if not raw:
+        return out
+    body = re.split(r"\bRMK\b", raw)[0]
+    toks = body.split()
+    for t in toks:
+        m = re.match(r"^(?:\d{3}|VRB)\d{2,3}G(\d{2,3})KT$", t)
+        if m:
+            out["gust_kmh"] = round(int(m.group(1)) * 1.852, 3)
+            break
+    sky = None
+    wx = []
+    for t in toks[2:]:
+        m = re.match(r"^(SKC|CLR|NSC|FEW|SCT|BKN|OVC)(?:\d{3})?(?:CB|TCU)?$", t) or re.match(r"^(VV)\d{3}$", t)
+        if m:
+            r = SKY_RANK[m.group(1)]
+            sky = r if sky is None else max(sky, r)
+            continue
+        m = WX_RE.match(t)
+        if m and t and m.group(1) != "VC" and (m.group(3) or m.group(2) == "TS"):
+            inten, desc, ph = m.group(1) or "", m.group(2) or "", m.group(3) or ""
+            names = [WX_PHEN[ph[i:i + 2]] for i in range(0, len(ph), 2)]
+            pre = {"-": "Light ", "+": "Heavy "}.get(inten, "")
+            if desc == "TS":
+                phrase = "Thunderstorm" + (" with " + pre + " and ".join(names) if names else "")
+            elif desc == "SH":
+                phrase = pre + (" and ".join(n + " Showers" if n in ("Rain", "Snow") else n for n in names) or "Showers")
+            elif desc == "FZ":
+                phrase = pre + "Freezing " + " and ".join(names)
+            else:
+                phrase = pre + " and ".join(names)
+            if phrase and phrase not in wx:
+                wx.append(phrase)
+    if wx:
+        out["text"] = " and ".join(wx)
+    elif sky is not None:
+        out["text"] = SKY_TEXT[sky]
+    return out
+
+
+def _ts(p):
+    try:
+        return datetime.fromisoformat(str(p.get("timestamp")).replace("Z", "+00:00")).timestamp()
+    except Exception:
+        return None
+
+
+def _val(q):
+    return q.get("value") if isinstance(q, dict) else None
+
+
+def pick_obs(features, max_age_s=90 * 60):
+    """Newest observation with a temperature; repair a blank sky text / missing gust from its raw METAR,
+    or (only for blanks the METAR cannot explain) from an observation within max_age_s before it."""
+    props = [f.get("properties") or {} for f in features or []]
+    props = [p for p in props if _ts(p) is not None]
+    props.sort(key=lambda p: _ts(p), reverse=True)
+    base = next((p for p in props if _val(p.get("temperature")) is not None), None)
+    if base is None:
+        return None
+    out = dict(base)
+    derived = []
+    t0 = _ts(base)
+    older = [p for p in props if _ts(p) < t0 and t0 - _ts(p) <= max_age_s]
+    raw = parse_metar(base.get("rawMessage"))
+    has_raw = bool(base.get("rawMessage"))
+    if not (base.get("textDescription") or "").strip():
+        text = raw["text"]
+        if not text:
+            text = next(((p.get("textDescription") or "").strip() for p in older if (p.get("textDescription") or "").strip()), None)
+        if text:
+            out["textDescription"] = text
+            derived.append("textDescription")
+    if _val(base.get("windGust")) is None:
+        g = raw["gust_kmh"]
+        if g is None and not has_raw:
+            ws = _val(base.get("windSpeed"))
+            if ws is not None and ws >= 16:  # gusts are only worth borrowing while the wind is up (about 10 mph or more)
+                g = next((_val(p.get("windGust")) for p in older if _val(p.get("windGust")) is not None), None)
+        if g is not None:
+            out["windGust"] = {"unitCode": "wmoUnit:km_h-1", "value": g, "qualityControl": "derived"}
+            derived.append("windGust")
+    if derived:
+        out["derived"] = derived
+    return out
+
+
 # ---------------- NWS ----------------
 def build_nws() -> dict:
     out: dict = {}
@@ -155,8 +253,12 @@ def build_nws() -> dict:
         for f in st[:3]:
             sid = f["properties"]["stationIdentifier"]
             try:
-                ob = get_json(f"https://api.weather.gov/stations/{sid}/observations/latest")["properties"]
-                if ob.get("temperature", {}).get("value") is None:
+                try:
+                    ob = pick_obs(get_json(f"https://api.weather.gov/stations/{sid}/observations?limit=6").get("features"))
+                except Exception as e:
+                    log(f"obs list {sid} failed ({e}); using latest")
+                    ob = get_json(f"https://api.weather.gov/stations/{sid}/observations/latest")["properties"]
+                if not ob or (ob.get("temperature") or {}).get("value") is None:
                     continue
                 out["observation"] = {"station": sid, "name": f["properties"].get("name"), **{k: ob.get(k) for k in (
                     "timestamp", "textDescription", "icon", "temperature", "dewpoint", "windDirection", "windSpeed",
@@ -197,16 +299,41 @@ def _hit(geom, x, y):
     return any(p and _in_ring(x, y, p[0]) and not any(_in_ring(x, y, h) for h in p[1:]) for p in polys)
 
 
+SPC_RANK = {"TSTM": 1, "MRGL": 2, "SLGT": 3, "ENH": 4, "MDT": 5, "HIGH": 6}
+SPC_WORDS = (("GENERAL", 1), ("MARGINAL", 2), ("SLIGHT", 3), ("ENHANCED", 4), ("MODERATE", 5), ("HIGH", 6))
+
+
+def spc_rank(props) -> int:
+    """Rank an SPC categorical polygon: TSTM < MRGL < SLGT < ENH < MDT < HIGH (0 = unknown)."""
+    lab = str(props.get("LABEL") or "").strip().upper()
+    if lab in SPC_RANK:
+        return SPC_RANK[lab]
+    l2 = str(props.get("LABEL2") or "").upper()
+    for word, r in SPC_WORDS:
+        if word in l2:
+            return r
+    return 0
+
+
+def spc_pick(features, lon, lat):
+    """Highest-risk category among all polygons containing the point; None if no polygon contains it."""
+    best, best_rank = None, -1
+    for ft in features or []:
+        if _hit(ft.get("geometry") or {}, lon, lat):
+            p = ft.get("properties") or {}
+            r = spc_rank(p)
+            if r > best_rank:
+                best, best_rank = p.get("LABEL2") or p.get("LABEL"), r
+    return best
+
+
 def build_spc() -> dict:
     out = {}
     for day in (1, 2, 3):
         label, summary = "No thunderstorm risk", ""
         try:
             geo = get_json(f"https://www.spc.noaa.gov/products/outlook/day{day}otlk_cat.lyr.geojson")
-            for ft in geo.get("features") or []:
-                if _hit(ft.get("geometry") or {}, LON, LAT):
-                    p = ft.get("properties") or {}
-                    label = p.get("LABEL2") or p.get("LABEL") or label
+            label = spc_pick(geo.get("features"), LON, LAT) or label
         except Exception as e:
             log(f"SPC day{day} geojson failed ({e})")
             label = None
@@ -234,7 +361,17 @@ def build_point() -> dict:
             h = d.get("hourly") or {}
             if sum(1 for v in h.get("temperature_2m") or [] if v is not None) < 6:
                 raise URLError("no temps")
-            return {"model": model, "hourly": h}
+            run = {}
+            if model == "ncep_hrrr_conus":
+                try:
+                    meta = get_json("https://api.open-meteo.com/data/ncep_hrrr_conus/static/meta.json")
+                    t = meta.get("last_run_initialisation_time")
+                    if t:
+                        rd = datetime.fromtimestamp(int(t), timezone.utc)
+                        run = {"run_utc": rd.isoformat(), "run_ct": ct_str(rd)}
+                except Exception as e:
+                    log(f"Open-Meteo run time unavailable ({e})")
+            return {"model": model, "hourly": h, **run}
         except Exception as e:
             log(f"Open-Meteo {model} failed ({e})")
     return {}

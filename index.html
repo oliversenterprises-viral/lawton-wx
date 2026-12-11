@@ -69,6 +69,7 @@
 
     <section class="card" aria-label="Severe outlook">
       <h2>SPC severe outlook</h2>
+      <p class="muted small cap2">The badge and title are for Lawton. The text under each day is the national outlook summary.</p>
       <ul class="spc" id="spc"></ul>
     </section>
   </aside>
@@ -79,17 +80,39 @@
   </section>
 
   <section class="card wide" aria-label="HRRR hourly point forecast">
-    <div class="row-head"><h2>HRRR next 48 hours at Lawton</h2><span class="muted small" id="ptModel"></span></div>
+    <div class="row-head"><h2>Hour-by-hour forecast for Lawton <span class="muted">(HRRR model)</span></h2></div>
+    <p class="muted small sub2" id="ptModel"></p>
+    <p class="ptline" id="ptLine"></p>
+    <div class="sums" id="ptSummary"></div>
+    <h3 class="h3">Hour by hour <span class="muted small">— scroll sideways for later hours</span></h3>
+    <div class="strip" id="ptStrip" tabindex="0" role="list" aria-label="Hour by hour forecast, scroll sideways"></div>
     <div class="charts">
-      <figure><figcaption>Temperature &amp; dew point (°F)</figcaption><svg id="chTemp" class="chart" viewBox="0 0 600 180" preserveAspectRatio="none"></svg></figure>
-      <figure><figcaption>Wind &amp; gusts (mph)</figcaption><svg id="chWind" class="chart" viewBox="0 0 600 180" preserveAspectRatio="none"></svg></figure>
-      <figure><figcaption>Rain per hour (in)</figcaption><svg id="chRain" class="chart" viewBox="0 0 600 180" preserveAspectRatio="none"></svg></figure>
-      <figure><figcaption>CAPE (J/kg) — storm fuel</figcaption><svg id="chCape" class="chart" viewBox="0 0 600 180" preserveAspectRatio="none"></svg></figure>
+      <figure>
+        <figcaption><b>Temperature &amp; dew point (°F)</b><span class="legend2"><span class="lg" style="--c:#ff8a5c">Temperature</span><span class="lg" style="--c:#4fb3ff">Dew point</span></span></figcaption>
+        <div class="chartbox"><svg id="chTemp" class="chart" role="img" aria-label="Temperature and dew point chart"></svg><div class="tip"></div></div>
+        <p class="cap">Dew point shows how humid the air is. Under 40° feels dry; over 60° feels muggy. When the two lines are close together, fog or clouds are more likely.</p>
+      </figure>
+      <figure>
+        <figcaption><b>Wind &amp; gusts (mph)</b><span class="legend2"><span class="lg" style="--c:#a78bfa">Gusts</span><span class="lg" style="--c:#5eead4">Steady wind</span></span></figcaption>
+        <div class="chartbox"><svg id="chWind" class="chart" role="img" aria-label="Wind and gusts chart"></svg><div class="tip"></div></div>
+        <p class="cap">Steady wind is the average speed. Gusts are short bursts that can be much stronger, so they are what rattle things and blow things around.</p>
+      </figure>
+      <figure>
+        <figcaption><b>Rain per hour (inches)</b><span class="legend2"><span class="lg" style="--c:#38bdf8">Rain in that hour</span></span></figcaption>
+        <div class="chartbox"><svg id="chRain" class="chart" role="img" aria-label="Rain per hour chart"></svg><div class="tip"></div></div>
+        <p class="cap">Each blue bar is how much rain the model expects in that one hour. No bars means a dry forecast.</p>
+      </figure>
+      <figure>
+        <figcaption><b>Thunderstorm potential</b><span class="legend2"><span class="lg" style="--c:#4ade80">Low</span><span class="lg" style="--c:#facc15">Moderate</span><span class="lg" style="--c:#fb7185">High</span></span></figcaption>
+        <div class="banner low" id="stormBanner"></div>
+        <div class="chartbox"><svg id="chCape" class="chart" role="img" aria-label="Thunderstorm potential chart"></svg><div class="tip"></div></div>
+        <p class="cap">Based on CAPE, the energy in the air available to fuel storms: under 500 is Low, 500 to 1,500 is Moderate, over 1,500 is High. Hover or tap a chart to see exact values.</p>
+      </figure>
     </div>
   </section>
 
   <section class="card wide" aria-label="More model charts">
-    <h2>More HRRR charts (weather.us, Comanche County)</h2>
+    <h2>More forecast maps <span class="muted small">— these open weather.us, an outside site</span></h2>
     <div class="links" id="links"></div>
   </section>
 </main>
