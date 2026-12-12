@@ -267,7 +267,7 @@
     var ws = kmh2mph(val(o.windSpeed)), wg = kmh2mph(val(o.windGust)), p = val(o.barometricPressure), vis = val(o.visibility), rh = val(o.relativeHumidity);
     var rows = [
       ["Wind", ws == null ? "—" : (ws < 1 ? "Calm" : compass(val(o.windDirection)) + " " + Math.round(ws) + " mph")],
-      ["Gusts", wg == null ? "—" : Math.round(wg) + " mph"],
+      ["Gusts", wg == null ? (ws == null ? "—" : "None") : Math.round(wg) + " mph"],
       ["Dew point", dp == null ? "—" : Math.round(dp) + "°F"],
       ["Humidity", rh == null ? "—" : Math.round(rh) + "%"],
       ["Pressure", p == null ? "—" : (p / 3386.39).toFixed(2) + " inHg"],
